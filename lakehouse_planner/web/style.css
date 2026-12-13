@@ -1,0 +1,32 @@
+:root { color-scheme: light; font-family: system-ui, sans-serif; color: #17243b; background: #f3f6fa; }
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; }
+main { max-width: 900px; margin: auto; padding: 2rem 1rem 4rem; }
+header, section { background: white; border: 1px solid #dbe3ee; border-radius: 12px; padding: 1.4rem; margin-bottom: 1rem; }
+h1 { margin: .2rem 0; font-size: 2rem; }
+h2 { font-size: 1.1rem; margin: 0 0 .8rem; }
+p { line-height: 1.5; }
+.eyebrow { color: #1d5ca4; letter-spacing: .1em; font-weight: 700; font-size: .75rem; }
+.notice { background: #edf5ff; border-left: 4px solid #286bb4; padding: .8rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 1rem; }
+label { display: block; font-weight: 600; font-size: .92rem; }
+input:not([type=checkbox]), select, textarea { display: block; width: 100%; margin-top: .35rem; padding: .65rem; border: 1px solid #9cacbe; border-radius: 6px; background: white; font: inherit; }
+textarea { resize: vertical; }
+section > label { margin-top: 1rem; }
+.hint { color: #50627a; font-size: .85rem; font-weight: 400; }
+label .hint { display: block; margin-top: .25rem; }
+button { cursor: pointer; border: 0; border-radius: 6px; padding: .7rem 1rem; background: #1f5fa9; color: white; font: inherit; font-weight: 650; }
+button:disabled { opacity: .6; cursor: wait; }
+button.secondary { background: #e7eef8; color: #174b84; }
+button.remove { background: transparent; color: #963326; padding: .4rem; }
+.row { border: 1px solid #dbe3ee; border-radius: 8px; padding: .9rem; margin-bottom: .8rem; }
+.row-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: .5rem; }
+.checkbox { display: flex; gap: .5rem; align-items: center; margin-top: 1rem; }
+fieldset { border: 1px solid #dbe3ee; border-radius: 8px; }
+legend { font-weight: 650; }
+.choices label { display: flex; gap: .5rem; padding: .25rem; font-weight: 400; }
+#result, #startup-error { border-radius: 8px; padding: 1rem; margin: 1rem 0; white-space: pre-wrap; }
+#result.success { background: #e8f7ed; color: #155e30; }
+#result.error, #startup-error { background: #fff0ef; color: #8d271d; }
+input:focus, select:focus, textarea:focus, button:focus { outline: 3px solid #7bb4f4; outline-offset: 2px; }

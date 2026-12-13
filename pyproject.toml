@@ -14,3 +14,6 @@ lakehouse-plan = "lakehouse_planner.__main__:main"
 
 [tool.setuptools.packages.find]
 include = ["lakehouse_planner*"]
+
+[tool.setuptools.package-data]
+lakehouse_planner = ["web/*.html", "web/*.css", "web/*.js"]

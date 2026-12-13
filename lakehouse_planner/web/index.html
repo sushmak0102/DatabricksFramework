@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Request a lakehouse table</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/form.js" defer></script>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">MERIDIAN ANALYTICS</p>
+      <h1>Request a table</h1>
+      <p>Enter the details below. We'll check the rules and create the table in the local simulator.</p>
+      <p class="notice"><strong>Local demo only.</strong> This does not create a Databricks table. Names are not authenticated; do not enter sensitive data.</p>
+    </header>
+
+    <div id="startup-error" role="alert" hidden></div>
+    <form id="request-form">
+      <section>
+        <h2>1. Choose where it belongs</h2>
+        <div class="grid">
+          <label>Product <select id="product" required><option value="">Select a product</option></select></label>
+          <label>Environment <select id="environment" required><option value="">Select an environment</option></select></label>
+          <label>Domain <select id="domain" required><option value="">Select a domain</option></select></label>
+          <label>Owning team <select id="owner" required><option value="">Select an owner</option></select></label>
+          <label>Cost center <select id="cost-center" required><option value="">Select a cost center</option></select></label>
+          <label>Data sensitivity <select id="classification" required><option value="">Select sensitivity</option></select></label>
+        </div>
+        <p id="destination" class="hint">The catalog and schema are chosen from the platform policy.</p>
+        <p id="legacy-hint" class="hint" hidden></p>
+      </section>
+
+      <section>
+        <h2>2. Describe the table</h2>
+        <div class="grid">
+          <label>Table name
+            <input id="table-name" required pattern="[a-z][a-z0-9_]{0,127}" maxlength="128" placeholder="customer_summary">
+            <span class="hint">Start with a lowercase letter; use lowercase letters, numbers and underscores.</span>
+          </label>
+          <label>Your name for this demo
+            <input id="actor" required pattern="[a-z][a-z0-9_]{0,127}" maxlength="128" placeholder="your_name">
+            <span class="hint">This is an unverified label recorded in the local log.</span>
+          </label>
+        </div>
+        <label>Purpose <textarea id="description" rows="2" required placeholder="What will this table be used for?"></textarea></label>
+      </section>
+
+      <section>
+        <h2>3. Add columns</h2>
+        <p class="hint">Choose a type for each column. Column sensitivity defaults to the table sensitivity.</p>
+        <div id="columns"></div>
+        <button type="button" class="secondary" id="add-column">Add a column</button>
+      </section>
+
+      <section>
+        <h2>4. Choose access</h2>
+        <p class="hint">Only groups allowed by the selected policy are shown. Leave blank for no access. Changing the domain or sensitivity may clear incompatible selections.</p>
+        <div class="grid">
+          <fieldset><legend>Readers</legend><div id="readers" class="choices">Choose a domain and sensitivity first.</div></fieldset>
+          <fieldset><legend>Writers</legend><div id="writers" class="choices">Choose a domain and sensitivity first.</div></fieldset>
+        </div>
+      </section>
+
+      <section>
+        <h2>5. Optional labels</h2>
+        <p class="hint">Add non-sensitive labels such as refresh_frequency = daily. These are not measured metrics.</p>
+        <div id="metrics"></div>
+        <button type="button" class="secondary" id="add-metric">Add a label</button>
+      </section>
+
+      <div id="result" role="status" aria-live="polite" tabindex="-1" hidden></div>
+      <button type="submit" id="submit" disabled>Create table in local simulator</button>
+      <p class="hint">Nothing is deployed to Databricks. The form keeps your entries if validation fails.</p>
+    </form>
+  </main>
+</body>
+</html>

@@ -2,7 +2,8 @@
 
 A Python prototype for Databricks Unity Catalog. It validates a YAML request,
 prints a Databricks SQL plan, and can simulate creation, access and monitoring
-locally using SQLite. It does not connect to Databricks or execute its SQL.
+locally using SQLite. Engineers can use YAML and a CLI; analysts can use a
+local browser form. It does not connect to Databricks or execute its SQL.
 
 ## Project request and development history
 
@@ -38,6 +39,9 @@ design note, and one question challenging an underspecified requirement.
    changes, and optional user-supplied metric labels.
 6. **Architecture diagrams:** Document the current local validation setup and
    a separate proposed end-to-end Databricks-on-AWS architecture.
+7. **Analyst workflow:** Add a form so analysts can enter table details, submit,
+   see success or actionable errors, correct mistakes and resubmit. Engineers
+   retain the YAML and CLI workflow; both paths use the same policy engine.
 
 ### Changes implemented so far
 
@@ -53,6 +57,9 @@ design note, and one question challenging an underspecified requirement.
 - Added a local SQLite simulator with isolated per-product state files,
   simulated grants, a monitoring metadata table, creation/grant events and
   drift rejection. These are demonstrations, not production security controls.
+- Added a browser form with policy-driven choices and a loopback-only local
+  server. Submission calls the same simulator and returns errors without
+  discarding entered details.
 
 See the [design note and architecture diagrams](DESIGN.md) for enforcement
 boundaries, trade-offs, exceptions and a potential AWS deployment.
@@ -73,6 +80,9 @@ python -m lakehouse_planner examples\financial_transactions.yaml --read-local le
 python -m lakehouse_planner examples\financial_transactions.yaml --read-local consumer_analysts
 # Generate a legacy plan and report.
 python -m lakehouse_planner examples\consumer_table.yaml --legacy-inventory examples\legacy_inventory.yaml
+# Start the analyst form on http://127.0.0.1:8765.
+python -m lakehouse_planner.web_server --legacy-inventory examples\legacy_inventory.yaml
+# Stop the form with Ctrl+C. Run the tests separately.
 python -m unittest discover -s tests -v
 ```
 
@@ -108,15 +118,23 @@ or regard the local event log as compliance evidence.
 
 ### Analyst quick start
 
-1. Copy the [loan example](examples/financial_transactions.yaml) to a new YAML
-   file. Choose a product, domain, owner, cost center and reader/writer groups
-   permitted by [policy](policies.yaml); edit the table name, purpose and columns.
-2. Run `python -m lakehouse_planner path\to\request.yaml` to validate and preview.
-   Fix any displayed error. For a legacy request, also supply
-   `--legacy-inventory path\to\snapshot.yaml`.
-3. If the preview is appropriate, add `--apply-local --actor your_name` to
-   simulate creation, then replace those options with `--show-monitoring` to
-   inspect the result. This does not deploy to Databricks.
+1. Start the form server using the command above and open
+   **http://127.0.0.1:8765** in a browser. Keep the terminal open.
+2. Select the product, environment, domain, owner, cost center and sensitivity.
+   Enter the table name, purpose, your demo name, columns and any allowed
+   reader/writer groups. Optional labels are not measured metrics.
+3. Select **Create table in local simulator**. The form shows the simulated
+   outcome; on failure, correct the displayed reason and submit again. For a
+   legacy product it also shows findings from the configured snapshot.
+
+The form binds only to `127.0.0.1`; it has no login or verified identities.
+It is for local evaluation, not a production or multi-user service. Actor
+names can be impersonated and local files bypass its simulated access checks.
+Do not expose it to a network or use real sensitive data. It reads policy at
+startup; restart the server to pick up changes. The example legacy snapshot is
+for demonstration only, and its completeness is unverified. If the server is
+started without `--legacy-inventory`, regulated requests still work but legacy
+submissions fail with instructions to configure a snapshot.
 
 ## Legacy inventory assessment
 
@@ -209,6 +227,6 @@ Workspace selection, identity, technical ownership and audit profile are
 derived labels in the plan, not actual Databricks connections or configuration
 changes. The requested access is checked against example policy and applied
 only in the simulator. This prototype excludes real execution, changes to
-existing tables, actual access management, an exception/approval workflow, a
-UI, and other Databricks operations. The older flat request format is no longer
-accepted.
+existing tables, actual access management, a production UI, an exception/
+approval workflow, and other Databricks operations. The older flat request
+format is no longer accepted.

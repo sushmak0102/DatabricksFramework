@@ -3,23 +3,30 @@
 ## Context and decision
 
 Meridian needs self-service for engineers and analysts without treating an
-informal request as a security boundary. A versioned YAML request and a
-central policy produce a reviewable plan. The prototype can apply it to a
-local SQLite simulator, or show the SQL proposed for Databricks Unity Catalog.
-It does not deploy to Databricks.
+informal request as a security boundary. Engineers can use a versioned YAML
+request and CLI; analysts can use a local browser form with policy-driven
+choices. Both use the same validation and local SQLite simulator. The CLI can
+also show SQL proposed for Databricks Unity Catalog. Neither path deploys to
+Databricks.
 
 ## 1. Current architecture: local validation and evaluation
 
 ```mermaid
 flowchart TD
-    U["Engineer or analyst"] --> Y["YAML table request"]
+    ENG["Engineer"] --> Y["YAML table request"]
     Y --> CLI["Python CLI"]
-    P["Local example policies.yaml"] --> CLI
+    ANALYST["Analyst"] --> FORM["Browser form"]
+    FORM --> SERVER["Loopback-only local form server"]
+    P["Local example policies.yaml"] --> SERVER
+    P --> CLI
     I["Legacy inventory YAML: required for legacy requests"] -.-> CLI
+    I -.-> SERVER
     CLI --> V["Validate request and derive target"]
+    SERVER --> V
     V -->|"Legacy only"| REPORT["Snapshot findings and remediation report"]
     V --> PLAN["JSON plan and proposed Databricks SQL"]
-    V -->|"Optional: apply-local"| SIM["SQLite simulator"]
+    V -->|"CLI apply-local or form submission"| SIM["SQLite simulator"]
+    SIM -->|"Local success or actionable error"| FORM
     ACTOR["User-supplied actor label"] --> SIM
     SIM -->|"Local transaction"| LEGACYDB
     SIM -->|"Local transaction"| REGDB
@@ -43,6 +50,13 @@ Only the selected product/environment file is used for a request. The
 monitoring metadata and events are SQLite tables inside that file; the
 monitoring catalog name is a label, not a Unity Catalog. The generated SQL is
 a proposal and is not executed against Databricks.
+
+The form runs on the local machine and submits directly to the simulator. The
+server supplies any configured legacy snapshot; analysts do not edit YAML.
+Validation failures remain visible in the form so the analyst can correct and
+resubmit without losing entries. Host/origin and per-server token checks reduce
+cross-origin requests, but the form has no user authentication or authorization.
+It is for trusted local evaluation only, not a shared or production web service.
 
 In the simulator, product/environment state is stored in separate files. The
 monitoring catalog is a logical name, with metadata in the corresponding
@@ -87,13 +101,17 @@ against the organization's regulatory and operational requirements.
 
 ```mermaid
 flowchart TD
-    USERS["Engineers and analysts"] --> ENTRY["Authenticated form, CLI or CI"]
+    ANALYST["Analyst"] --> FORM["Authenticated analyst form"]
+    ENGINEER["Engineer"] --> YAML["YAML and CI"]
+    FORM --> ENTRY["Authenticated provisioning API"]
+    YAML --> ENTRY
     PIPES["dbt and ingestion pipelines"] --> ENTRY
     ID["Enterprise identity and groups"] --> ENTRY
     ENTRY --> VALIDATE["Validate request and derive target"]
     POLICY["Protected, versioned policies"] --> VALIDATE
-    VALIDATE --> PREVIEW["Plan and review"]
-    PREVIEW -->|"Approved request"| ORCH["Provisioning service and durable operation state"]
+    VALIDATE -->|"Standard compliant request"| ORCH["Provisioning service and durable operation state"]
+    VALIDATE -->|"Exception request"| REVIEW["Owner and security approval"]
+    REVIEW -->|"Approved"| ORCH
     ORCH -->|"Reconcile, then execute"| RID["Regulated service identity"]
     ORCH -->|"Reconcile, then execute"| LID["Consumer service identity"]
 
@@ -125,6 +143,8 @@ flowchart TD
     RC -->|"Platform audit events"| AUDIT["Protected audit pipeline and retained S3 logs"]
     LC -->|"Platform audit events"| AUDIT
     ORCH -->|"Requester, operation and outcome"| AUDIT
+    ORCH --> RESULT["Submission status and actionable errors"]
+    RESULT --> FORM
     COST["Billing, storage and workload telemetry"] --> RALLOC["Regulated cost allocation"]
     COST --> LALLOC["Consumer cost allocation"]
     RM --> RALLOC
@@ -138,8 +158,10 @@ flowchart TD
 Each boundary's identity and storage permissions must prevent access to the
 other boundary; separate boxes or catalogs alone do not provide that guarantee.
 Monitoring writes happen after provisioning and require retry and reconciliation
-on partial failure. Cost allocation consumes measured telemetry rather than
-treating user-provided metric labels as actual costs.
+on partial failure; the form must report pending or partial failure rather than
+premature success. Users can correct validation errors and resubmit. Cost
+allocation consumes measured telemetry rather than treating user-provided
+metric labels as actual costs.
 
 Use Databricks on AWS with Unity Catalog, protected versioned policies, an
 authenticated request service/CI workflow and a narrowly privileged
@@ -164,9 +186,10 @@ approve and review changes before enabling execution.
 
 ## Trade-offs, exceptions and open question
 
-YAML keeps one shared interface and supports version control; a form or guided
-CLI could reduce analyst friction later. Direct manual SQL is faster but
-bypasses controls; a full portal and live integration are beyond this prototype.
+YAML supports engineer automation and version control, while the local form
+reduces analyst friction without creating a separate rules engine. Direct
+manual SQL is faster but bypasses controls; a production portal and live
+integration are beyond this prototype.
 Exceptional requirements should create a time-limited, documented request
 approved by the data owner and security/compliance, with explicit policy
 changes and audit evidence; no exception workflow is implemented here.

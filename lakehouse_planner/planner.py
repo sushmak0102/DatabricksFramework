@@ -90,8 +90,11 @@ def _type(value: Any, label: str) -> str:
     match = DECIMAL.fullmatch(normalized)
     if match:
         precision, scale = map(int, match.groups())
-        if 1 <= precision <= 38 and 0 <= scale <= precision:
-            return f"DECIMAL({precision},{scale})"
+        if not 1 <= precision <= 38:
+            raise PlanningError(f"{label} decimal total digits must be between 1 and 38")
+        if scale > precision:
+            raise PlanningError(f"{label} decimal places cannot exceed total digits")
+        return f"DECIMAL({precision},{scale})"
     raise PlanningError(f"{label} is not a supported SQL type: {value!r}")
 
 
