@@ -1,0 +1,28 @@
+api_version: v1
+
+table:
+  name: loan_applications
+  product: regulated
+  domain: lending
+  environment: prod
+  owner: lending_engineering
+  cost_center: CC1001
+  classification: restricted
+  description: Customer loan applications
+  metrics:
+    refresh_frequency: daily
+  columns:
+    - name: application_id
+      type: STRING
+      nullable: false
+    - name: customer_id
+      type: STRING
+      classification: confidential
+    - name: annual_income
+      type: DECIMAL(18,2)
+      classification: restricted
+    - name: application_date
+      type: DATE
+  access:
+    readers: [lending_analysts]
+    writers: [lending_pipeline_sp]

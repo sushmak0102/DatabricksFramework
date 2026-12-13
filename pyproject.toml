@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "meridian-lakehouse-planner"
+version = "0.1.0"
+description = "Policy-checked Databricks table provisioning plans"
+requires-python = ">=3.10"
+dependencies = ["PyYAML>=6.0,<7"]
+
+[project.scripts]
+lakehouse-plan = "lakehouse_planner.__main__:main"
+
+[tool.setuptools.packages.find]
+include = ["lakehouse_planner*"]

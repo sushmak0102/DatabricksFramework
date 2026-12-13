@@ -1,0 +1,35 @@
+products:
+  regulated:
+    boundary: regulated
+    environments:
+      prod:
+        workspace: regulated_production_workspace
+        catalog: regulated_prod
+        technical_owner: platform_provisioning_group
+        execution_identity: regulated_provisioning_sp
+        audit_profile: regulated
+    domains:
+      lending:
+        owners:
+          lending_engineering: [CC1001]
+        access:
+          restricted:
+            readers: [lending_analysts]
+            writers: [lending_pipeline_sp]
+  consumer:
+    boundary: legacy
+    environments:
+      prod:
+        workspace: consumer_production_workspace
+        catalog: consumer_prod
+        technical_owner: platform_provisioning_group
+        execution_identity: consumer_provisioning_sp
+        audit_profile: standard
+    domains:
+      analytics:
+        owners:
+          consumer_data: [CC2001]
+        access:
+          internal:
+            readers: [consumer_analysts]
+            writers: [consumer_pipeline_sp]

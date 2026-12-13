@@ -1,0 +1,24 @@
+catalog: consumer_prod
+tables:
+  - schema: analytics
+    name: orders
+    owner: consumer_data
+    cost_center: CC2001
+    classification: internal
+    access:
+      readers: [consumer_analysts]
+      writers: [consumer_pipeline_sp]
+  - schema: analytics
+    name: old_customers
+    owner: null
+    cost_center: null
+    classification: internal
+    access:
+      readers: [everyone]
+      writers: []
+  - schema: analytics
+    name: unattributed_reports
+    owner: consumer_data
+    cost_center: CC2001
+    classification: internal
+    access: null
