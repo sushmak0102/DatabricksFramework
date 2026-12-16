@@ -1,232 +1,403 @@
-# Lakehouse table planner
+# Meridian Lakehouse Table Provisioning
 
-A Python prototype for Databricks Unity Catalog. It validates a YAML request,
-prints a Databricks SQL plan, and can simulate creation, access and monitoring
-locally using SQLite. Engineers can use YAML and a CLI; analysts can use a
-local browser form. It does not connect to Databricks or execute its SQL.
+Meridian is a Python prototype for policy-checked lakehouse table requests. It gives engineers a YAML/CLI workflow and analysts a local browser form, while both paths use the same validation and planning logic.
 
-## Project request and development history
+The prototype:
+- validates a versioned `v1` YAML request;
+- derives catalog, schema, workspace, ownership and audit settings from policy;
+- produces proposed Databricks SQL for a managed Delta table;
+- optionally demonstrates creation, grants and monitoring in isolated local SQLite databases;
+- assesses a supplied legacy inventory snapshot and reports policy findings.
 
-The assignment is to provide self-service lakehouse table provisioning for a
-legacy consumer product and a regulated product, with traceable ownership and
-cost, least-privilege access, audit evidence and separation of regulated data.
-The final submission should include a runnable example, a README, a 1–2 page
-design note, and one question challenging an underspecified requirement.
+This is a prototype, not a Databricks or security implementation. It does not execute SQL, grant Unity Catalog access, authenticate users, isolate cloud storage or record compliance evidence.
 
-1. **Initial engine request:** The requested first step was a Python run engine
-   that reads table creation details from YAML, validates them against policy,
-   and generates a plan for catalog, schema and table creation. Further
-   Databricks functionality would come later. For this phase, the user chose
-   **plan only** and illustrative starter policies rather than live execution.
-2. **Request format update:** The user supplied a versioned table request with
-   product, domain, environment, owner, cost center, classification, description,
-   columns and reader/writer access. The requested design derives workspace,
-   catalog, managed Delta storage, identities and audit profile from platform
-   policy rather than accepting arbitrary storage paths or credentials.
-   The [example request](examples/financial_transactions.yaml) reflects the
-   provided loan applications example.
-3. **Documentation request:** Record these requests and the resulting changes
-   here. A system design and architecture diagram are to be produced at the end
-   of    the task.
-4. **Legacy assessment request:** Check new requests against policy and assess
-   existing legacy catalog tables, reporting violations for owners to fix. The
-   user chose a local inventory and plan-only operation for now; findings in
-   unrelated existing tables do not block a policy-compliant new request.
-5. **Monitoring and priority adjustments:** Add local simulated creation,
-   access checks, creator and grant events, monitoring metadata, drift
-   detection, and documentation of isolation and cost attribution. The user
-   chose local simulation rather than Databricks execution, rejection of
-   changes, and optional user-supplied metric labels.
-6. **Architecture diagrams:** Document the current local validation setup and
-   a separate proposed end-to-end Databricks-on-AWS architecture.
-7. **Analyst workflow:** Add a form so analysts can enter table details, submit,
-   see success or actionable errors, correct mistakes and resubmit. Engineers
-   retain the YAML and CLI workflow; both paths use the same policy engine.
+## Interview pitch
 
-### Changes implemented so far
+> Meridian is a shared declarative provisioning library for Databricks and AWS. Engineers submit versioned YAML through protected Git and CI; analysts use a guided request. Both flows pass through the same policy engine. Terraform can establish infrastructure, Databricks Asset Bundles can deploy workloads, and Unity Catalog plus IAM would enforce access in production. The local prototype proves validation, planning, idempotency and audit behavior using SQLite, while clearly separating those demonstrations from real cloud controls.
 
-- Added YAML validation, example policies and a CLI that produces a JSON plan
-  containing Databricks SQL for catalog, schema and table creation.
-- Switched from the original flat request to the versioned table request.
-  Policy now maps product/environment to the target catalog and workspace, and
-  domain to schema; it also validates owner, cost center and requested access.
-- Added example-based tests and documented which derived settings are not yet
-  enforced. The prototype does not execute Databricks SQL or grant actual access.
-- Added a local legacy inventory report with per-table findings and suggested
-  remediation, and a request-policy status on successful plans.
-- Added a local SQLite simulator with isolated per-product state files,
-  simulated grants, a monitoring metadata table, creation/grant events and
-  drift rejection. These are demonstrations, not production security controls.
-- Added a browser form with policy-driven choices and a loopback-only local
-  server. Submission calls the same simulator and returns errors without
-  discarding entered details.
+## Architecture
 
-See the [design note and architecture diagrams](DESIGN.md) for enforcement
-boundaries, trade-offs, exceptions and a potential AWS deployment.
+```mermaid
+flowchart TD
+    E[Engineer: YAML / CLI] --> G[Protected Git contracts]
+    A[Analyst: guided form] --> G
+    G --> P[Validate / classify / authorize / plan]
+    R[Protected policy and identity registry] --> P
+    P -->|Standard| APPLY[Apply / verify]
+    P -->|Sensitive or destructive| REVIEW[Independent review] --> APPLY
+    P -->|Prohibited| DENY[Fail closed]
+    APPLY --> L[Legacy boundary]
+    APPLY --> S[Regulated boundary]
+    L --> D[Legacy workspace / catalog / storage]
+    S --> DD[Regulated workspace / catalog / storage]
+    PIPE[Scoped pipeline identity] --> D
+    PIPE --> DD
+```
 
-## Run
+For the current implementation, the arrow from validation to apply stops at a local SQLite simulator. The proposed production architecture and its boundaries are described in [DESIGN.md](DESIGN.md).
 
-From this directory with Python 3.10 or later:
+## Repository map
+
+| Area | Purpose |
+|---|---|
+| [policies.yaml](policies.yaml) | Starter policy: products, environments, domains, owners, cost centers, classifications and principals |
+| [examples/financial_transactions.yaml](examples/financial_transactions.yaml) | Valid regulated/restricted example |
+| [examples/consumer_table.yaml](examples/consumer_table.yaml) | Valid legacy/internal example |
+| [examples/legacy_inventory.yaml](examples/legacy_inventory.yaml) | Unverified demonstration inventory snapshot |
+| [lakehouse_planner/planner.py](lakehouse_planner/planner.py) | YAML validation, policy checks, legacy assessment and SQL plan generation |
+| [lakehouse_planner/simulator.py](lakehouse_planner/simulator.py) | Atomic SQLite creation, simulated grants, metadata, audit events and drift rejection |
+| [lakehouse_planner/web_server.py](lakehouse_planner/web_server.py) | Loopback-only analyst form |
+| [lakehouse_planner/__main__.py](lakehouse_planner/__main__.py) | CLI entry point |
+| [tests/](tests) | Unit and CLI coverage |
+
+## Install
+
+Requires Python 3.10 or later. Run from the repository root.
 
 ```powershell
 python -m pip install -e .
-# Generate a plan only.
-python -m lakehouse_planner examples\financial_transactions.yaml
-# Create the example in a local simulator and view its monitoring record.
-python -m lakehouse_planner examples\financial_transactions.yaml --apply-local --actor alice
-python -m lakehouse_planner examples\financial_transactions.yaml --show-monitoring
-# Demonstrate an allowed read and a denied read.
-python -m lakehouse_planner examples\financial_transactions.yaml --read-local lending_analysts
-python -m lakehouse_planner examples\financial_transactions.yaml --read-local consumer_analysts
-# Generate a legacy plan and report.
-python -m lakehouse_planner examples\consumer_table.yaml --legacy-inventory examples\legacy_inventory.yaml
-# Start the analyst form on http://127.0.0.1:8765.
-python -m lakehouse_planner.web_server --legacy-inventory examples\legacy_inventory.yaml
-# Stop the form with Ctrl+C. Run the tests separately.
+```
+
+Verify the setup:
+
+```powershell
 python -m unittest discover -s tests -v
 ```
 
-Use `--policy path\to\policies.yaml` to select a policy file. Errors go to
-stderr and return a nonzero exit code; no plan is returned for rejected requests.
-The installed `lakehouse-plan` command is equivalent to `python -m lakehouse_planner`.
+## Step-by-step interview demo
 
-### Local simulation and monitoring
+Use these steps in order. They show increasing depth without implying that the local prototype is production Databricks.
 
-The default state directory is `.lakehouse-state`; pass `--state-dir` to choose
-another local directory. Each product/environment gets its own SQLite file.
-The logical monitoring catalog is named `monitoring_<product>_<environment>`;
-its `monitoring_table_metadata` is a SQLite table in that product's file, **not
-an actual Unity Catalog**. For each newly created table it stores the simulated
-creator, creation time, target, purpose, business owner, cost center,
-classification, columns and optional request-supplied metric labels. An
-`audit_events` table records creation and each simulated grant. Events are
-created only when the simulator makes a change; an identical retry is a no-op.
+### 1. Explain the problem
 
-The simulator creates a real, initially empty SQLite table, not a Delta table.
-Its `--read-local` route checks the simulated reader grants before reading.
-Use `--check-access PRINCIPAL --action read` or `--action write` to inspect
-other decisions; denied checks return exit code 3. No write operation is exposed.
-SQLite creation, grants, metadata and audit events are committed together; if
-one fails, the creation is rolled back. Existing definitions, local schema,
-metadata and grants are checked on retry; drift is rejected, not changed.
+The organization has legacy and regulated products, multiple creation paths, inconsistent ownership and no single way to produce least-privilege access or audit evidence.
 
-The actor and principal are **unverified labels**, not authenticated users.
-The SQLite file and event log can be modified or read directly by anyone with
-filesystem access, bypassing the simulated access check. Separate files are
-not a security boundary or proof of isolation. Do not use real sensitive data
-or regard the local event log as compliance evidence.
+The goal is not to replace Databricks. It is to make one policy-checked and traceable route easier than ad hoc SQL:
 
-### Analyst quick start
+1. capture business intent;
+2. validate against policy;
+3. derive platform configuration;
+4. require review only when risk warrants it;
+5. apply and verify;
+6. retain ownership and audit evidence.
 
-1. Start the form server using the command above and open
-   **http://127.0.0.1:8765** in a browser. Keep the terminal open.
-2. Select the product, environment, domain, owner, cost center and sensitivity.
-   Enter the table name, purpose, your demo name, columns and any allowed
-   reader/writer groups. Optional labels are not measured metrics.
-3. Select **Create table in local simulator**. The form shows the simulated
-   outcome; on failure, correct the displayed reason and submit again. For a
-   legacy product it also shows findings from the configured snapshot.
+### 2. Show the request
 
-The form binds only to `127.0.0.1`; it has no login or verified identities.
-It is for local evaluation, not a production or multi-user service. Actor
-names can be impersonated and local files bypass its simulated access checks.
-Do not expose it to a network or use real sensitive data. It reads policy at
-startup; restart the server to pick up changes. The example legacy snapshot is
-for demonstration only, and its completeness is unverified. If the server is
-started without `--legacy-inventory`, regulated requests still work but legacy
-submissions fail with instructions to configure a snapshot.
+Open [examples/financial_transactions.yaml](examples/financial_transactions.yaml).
 
-## Legacy inventory assessment
+Point out:
+- `api_version: v1` makes the contract explicit;
+- product and environment map to a policy-defined catalog and workspace;
+- domain becomes the schema;
+- owner and cost center establish accountability;
+- classification and column classifications express sensitivity;
+- reader/writer groups are the requested roles;
+- metrics are descriptive labels, not observed metrics or costs;
+- caller-supplied storage paths and execution identities are not accepted.
 
-For a legacy request the CLI requires `--legacy-inventory` pointing to a local
-YAML snapshot for the catalog derived by policy. See the
-[example snapshot](examples/legacy_inventory.yaml). The request must pass policy
-validation before a plan and report are emitted; a rejected request produces an
-error and a nonzero exit code. The resulting `request_policy.status` is
-`passed` only for the checks performed, and `execution` is `not_available`
-for Databricks. `--apply-local` only applies to the SQLite simulation.
+Generate the plan:
 
-The report assesses **each supplied table** against the same domain rules used
-for new requests: approved owner and cost-center pairing, classification, and
-supplied reader/writer principals. It reports `non_compliant` for detected
-violations, `unknown` when required evidence such as access is unavailable,
-and `no_issues_in_checked_fields` when those checks find nothing. Individual
-findings include a remediation suggestion; missing or unapproved domains
-prevent dependent checks and are identified explicitly. Existing findings do
-not block a compliant new request. An owner should investigate and correct
-the affected table or seek a policy change, then supply a fresh snapshot and
-rerun the assessment; the prototype makes no remediation changes.
+```powershell
+python -m lakehouse_planner examples\financial_transactions.yaml
+```
 
-This is not a live catalog scan. Snapshot completeness and freshness are
-unverified; even an empty or clean snapshot is **not proof** that the catalog
-is compliant. Null access is unknown, while empty reader/writer lists mean the
-snapshot explicitly reports none. Effective or inherited grants, group
-membership, column/schema controls, storage, auditing and actual costs are
-not assessed. Users must not treat the report as audit evidence without a
-trusted inventory and additional controls.
+The result contains derived settings, table metadata, requested access and proposed SQL. It prints `"mode": "plan_only"` and `"execution": "not_available"` because no live Databricks connection exists.
 
-## Request and policy
+### 3. Explain the policy boundary
 
-See [the example](examples/financial_transactions.yaml) and
-[starter policy](policies.yaml). The versioned `v1` request contains a table
-name, product, domain, environment, owner, cost center, classification,
-description, columns and requested reader/writer principals. The domain
-becomes the schema. Policy maps the product and environment to a workspace,
-catalog, technical owner, execution identity and audit profile; the plan
-specifies a managed Delta table using catalog-managed storage. These are desired
-settings, not claims about existing resources.
+Open [policies.yaml](policies.yaml).
 
-The starter policy is illustrative: it permits the example lending team,
-cost center and principals for restricted tables. Product/domain-specific
-policies must explicitly permit an owner and its cost center, the table
-classification and each requested principal for the corresponding role.
-Empty reader or writer lists are allowed. Column classification defaults to
-the table classification and cannot be more sensitive than the table;
-the ordering is `internal`, `confidential`, `restricted`.
+The planner validates:
+- allowed product, environment and domain;
+- owner and cost-center pairing;
+- classification;
+- reader and writer principals;
+- supported SQL types and nullability;
+- column sensitivity;
+- unique names and no duplicate YAML keys;
+- catalog reuse across product/environment pairs.
 
-Names and principal IDs must be lowercase identifiers beginning with a letter
-and containing only letters, digits and underscores (maximum 128 characters).
-Cost centers may include uppercase letters, digits, hyphens and underscores.
-Columns support `STRING`, `BOOLEAN`, `TINYINT`, `SMALLINT`, `INT`, `BIGINT`,
-`FLOAT`, `DOUBLE`, `DATE`, `TIMESTAMP`, `BINARY`, and
-`DECIMAL(precision,scale)` (precision 1–38, scale 0–precision). Nullability
-defaults to true.
+Validation occurs before a plan is returned. Any unknown or disallowed value fails closed. Policy is illustrative and is not approved company policy.
 
-Optional `table.metrics` is a mapping of up to 20 identifier keys to nonempty
-string labels, such as `refresh_frequency: daily`. Labels are user-supplied,
-not observed metrics or costs; never include sensitive data in them or in the
-description.
+### 4. Demonstrate a policy rejection
 
-The planner rejects unknown fields (including caller-supplied locations and
-execution identities), disallowed policy values, duplicate names and YAML
-keys, unsupported types and reuse of a catalog by multiple product/environment
-pairs. Table owner, cost center, product and classification are included as
-table properties. The description and column classifications appear only in
-the JSON plan; the SQL does not persist them. No access-grant SQL is generated.
+Create a temporary copy or use Python to change the reader principal to an unapproved consumer group. The CLI should return no JSON plan and a nonzero exit code.
 
-The SQL uses `IF NOT EXISTS`: without a live connection it cannot know whether
-objects exist, validate their settings or detect drift. It does not alter an
-existing table or its properties. The catalog SQL does not configure managed
-storage; an eventual executor must provision or verify the catalog's managed
-storage and prevent fallback to an unsuitable location before applying the plan.
+```powershell
+@'
+import copy
+import yaml
+
+with open("examples/financial_transactions.yaml", encoding="utf-8") as f:
+    request = yaml.safe_load(f)
+request["table"]["access"]["readers"] = ["consumer_analysts"]
+with open("rejected_request.yaml", "w", encoding="utf-8") as f:
+    yaml.safe_dump(request, f)
+'@ | python
+python -m lakehouse_planner rejected_request.yaml
+```
+
+Expected result: planning fails because `consumer_analysts` is not approved for the regulated lending domain.
+
+Clean up the temporary file after the interview:
+
+```powershell
+Remove-Item rejected_request.yaml
+```
+
+### 5. Apply locally
+
+Create a real SQLite table and local metadata/grant records:
+
+```powershell
+python -m lakehouse_planner examples\financial_transactions.yaml --apply-local --actor alice
+```
+
+Repeat the exact command:
+
+```powershell
+python -m lakehouse_planner examples\financial_transactions.yaml --apply-local --actor alice
+```
+
+The second run is unchanged rather than creating or auditing duplicate events. The simulator also rejects drift; it does not mutate the existing definition.
+
+Show monitoring and events:
+
+```powershell
+python -m lakehouse_planner examples\financial_transactions.yaml --show-monitoring
+```
+
+The output is demonstration metadata and a creation/grant event sequence. The actor is an unverified label, not authentication.
+
+### 6. Demonstrate least-privilege behavior
+
+Allowed reader:
+
+```powershell
+python -m lakehouse_planner examples\financial_transactions.yaml --check-access lending_analysts --action read
+```
+
+Denied reader:
+
+```powershell
+python -m lakehouse_planner examples\financial_transactions.yaml --check-access consumer_analysts --action read
+```
+
+The denied command returns exit code `3`.
+
+Read through the simulated grant check:
+
+```powershell
+python -m lakehouse_planner examples\financial_transactions.yaml --read-local lending_analysts
+```
+
+This is not Unity Catalog authorization. SQLite is an application demonstration and can be bypassed by direct filesystem or database access.
+
+### 7. Demonstrate legacy inventory assessment
+
+Legacy requests require an inventory snapshot:
+
+```powershell
+python -m lakehouse_planner examples\consumer_table.yaml
+python -m lakehouse_planner examples\consumer_table.yaml --legacy-inventory examples\legacy_inventory.yaml
+```
+
+The first command fails because legacy requests require inventory evidence. The second produces a plan and a table-by-table report for ownership, cost center, classification and supplied access findings.
+
+Explain that this is a snapshot assessment, not a live catalog scan. It does not establish completeness, effective or inherited grants, storage security, lineage or actual costs.
+
+### 8. Show the analyst workflow
+
+Start the loopback-only form:
+
+```powershell
+python -m lakehouse_planner.web_server --legacy-inventory examples\legacy_inventory.yaml
+```
+
+Open `http://127.0.0.1:8765`.
+
+Walk through:
+1. select product, environment and domain;
+2. enter owner, cost center and classification;
+3. enter table name, description and columns;
+4. add optional reader/writer principals;
+5. create in the local simulator;
+6. correct an actionable validation error and resubmit.
+
+Stop the server with `Ctrl+C`.
+
+The form uses a host/origin check and an in-memory CSRF token. It is for local evaluation only: it has no login or verified identity and must not be exposed to a network or used with sensitive data.
+
+### 9. Explain production execution
+
+Do not describe the prototype as executing Databricks. In production:
+
+1. protected policy and identity registries provide trusted values;
+2. protected CI validates the approved revision and plans against actual state;
+3. separate identities perform provisioning, deployment and runtime work;
+4. standard requests can be applied automatically;
+5. sensitive access expansion or destructive changes require independent review;
+6. Terraform provisions infrastructure and DABs deploys workloads;
+7. Unity Catalog, IAM and storage boundaries enforce access;
+8. the executor verifies effective grants and reconciles partial failures;
+9. protected audit storage records the authenticated requester, policy version, approvals and before/after state.
+
+## Lifecycle and staging interview answer
+
+### Stable staging
+
+Stable CDC staging tables are provisioned once with an explicit contract. Subsequent pipeline writes use DML such as `MERGE` or `INSERT OVERWRITE`, not repeated DDL.
+
+For a failed batch:
+- keep work isolated or run-specific;
+- serialize fixed-stage runs;
+- advance the watermark only after a successful merge;
+- retain failed/replayable data according to the lifecycle policy.
+
+An overwrite is not physical deletion.
+
+### Dynamic staging
+
+Dynamic sensitive work objects inherit an approved processing envelope: owner, cost center, source and destination boundaries, maximum sensitivity, execution identity and expiry.
+
+For restricted or regulated work, a controlled creator validates each request, retains ownership and grants only required runtime access. This avoids a human ticket for every run while preventing runtime code from becoming a privileged owner.
+
+Lower-risk direct `CREATE TABLE` delegation is possible only after explicitly accepting creator-ownership and grant risks.
+
+### Analytical exploration
+
+Analysts can use session or sandbox objects under source, compute and export controls. Permanent reporting assets use guided contracts and reproducible SQL. Reporting SQL should run under a scoped runtime identity, not the privileged provisioner.
+
+## Failure and migration behavior
+
+### Partial create/grant failure
+
+DDL and grants are not atomic. A production executor must:
+- keep access restricted after a partial create;
+- persist the failure;
+- inspect actual state;
+- retry missing steps;
+- verify effective grants;
+- reconcile rather than blindly drop populated objects.
+
+### Existing objects
+
+The generated SQL uses `IF NOT EXISTS`. Without a live connection it cannot detect schema drift or existing settings.
+
+The simulator handles drift explicitly: an identical retry is unchanged, while changed definitions, local schema, metadata or grants are rejected. It does not migrate or alter them.
+
+### Legacy onboarding
+
+1. inventory existing assets and effective grants;
+2. prioritize serious violations;
+3. adopt contracts without recreating safe assets;
+4. enforce policy for new assets;
+5. migrate workloads and notebook/dbt DDL;
+6. revoke bypass privileges after testing.
+
+## Pushback: table-level cost
+
+The project should not claim exact per-table compute billing unless dedicated compute and cost data can support it.
+
+A defensible answer is:
+- measure storage directly;
+- attribute runnable jobs or direct compute where observable;
+- allocate shared compute using documented, stable drivers;
+- publish an unattributed bucket;
+- make the allocation method and assumptions visible.
+
+Dedicated compute can improve attribution but generally lowers utilization and increases cost.
+
+Before rollout, leadership should also clarify regulated isolation requirements and evidence retention periods.
+
+## Request and validation reference
+
+The versioned request has this shape:
+
+```yaml
+api_version: v1
+table:
+  name: loan_applications
+  product: regulated
+  domain: lending
+  environment: prod
+  owner: lending_engineering
+  cost_center: CC1001
+  classification: restricted
+  description: Customer loan applications
+  metrics:
+    refresh_frequency: daily
+  columns:
+    - name: application_id
+      type: STRING
+      nullable: false
+  access:
+    readers: [lending_analysts]
+    writers: [lending_pipeline_sp]
+```
+
+Names and principal IDs:
+- lowercase identifiers;
+- begin with a letter;
+- contain letters, digits or underscores;
+- maximum 128 characters.
+
+Cost centers allow uppercase letters, digits, hyphens and underscores.
+
+Supported column types:
+- `STRING`, `BOOLEAN`;
+- `TINYINT`, `SMALLINT`, `INT`, `BIGINT`;
+- `FLOAT`, `DOUBLE`;
+- `DATE`, `TIMESTAMP`, `BINARY`;
+- `DECIMAL(precision,scale)`;
+- decimal precision 1–38 and scale 0–precision.
+
+Sensitivity order is `internal`, `confidential`, `restricted`. A column cannot be more sensitive than its table.
+
+Unknown fields are rejected. The older flat request format is not supported.
 
 ## Important limitations
 
-This is **not a security or compliance boundary**. Users can choose or edit a
-local policy and can bypass this prototype. The SQL is only a proposal; applying
-it requires appropriate Databricks privileges. It neither grants nor restricts
-Databricks access, verifies identities, ensures secure storage isolation, records trusted audit evidence,
-nor allocates costs. Team ownership metadata alone does not measure table cost.
-Catalog separation in the policy is a naming rule, not proof of isolation.
-Real enforcement needs protected policy and service identity, restricted direct
-creation privileges, access policies, storage boundaries, durable audit logs,
-and reconciliation of existing resources. The starter policies and entity/team
-relationships are examples, not approved company policy.
+This repository is not:
+- a Databricks executor;
+- a Unity Catalog policy engine;
+- an identity or authentication system;
+- a cloud security boundary;
+- a billing or cost measurement system;
+- a trusted audit system;
+- a migration tool.
 
-Workspace selection, identity, technical ownership and audit profile are
-derived labels in the plan, not actual Databricks connections or configuration
-changes. The requested access is checked against example policy and applied
-only in the simulator. This prototype excludes real execution, changes to
-existing tables, actual access management, a production UI, an exception/
-approval workflow, and other Databricks operations. The older flat request
-format is no longer accepted.
+Local policy and SQLite files can be edited or bypassed. The SQL is only a proposal. The plan's workspace, technical owner, execution identity, storage and audit profile are desired settings, not verified Databricks resources.
+
+The SQL does not create access grants. Catalog creation does not provision or verify managed storage.
+
+## 15-minute interview script
+
+| Time | Talk track |
+|---|---|
+| 0–2 min | State the problem and why a shared policy/contract layer is needed |
+| 2–5 min | Draw or explain the architecture and show the request/policy split |
+| 5–8 min | Run the valid plan and explain derived settings and SQL |
+| 8–10 min | Show a rejection, local apply and idempotent retry |
+| 10–11 min | Show read authorization and monitoring |
+| 11–13 min | Explain legacy assessment and legacy/product isolation |
+| 13–15 min | Defend staging, partial-failure handling and cost attribution |
+
+## Success measures
+
+- provisioning lead time;
+- first-attempt success rate;
+- adoption by product;
+- policy and inventory drift age;
+- support burden;
+- independent review delay;
+- unauthorized-access incidents;
+- migration progress;
+- spend-attribution coverage.
+
+## Related documents
+
+- [DESIGN.md](DESIGN.md) — proposed architecture, enforcement, lifecycle, trade-offs and exceptions
+- [STAGING.md](STAGING.md) — staging lifecycle guidance
+- [INTEGRATION.md](INTEGRATION.md) — integration and current boundaries
+- [INTERVIEW.md](INTERVIEW.md) — additional ready-to-speak answers
