@@ -397,6 +397,7 @@ The SQL does not create access grants. Catalog creation does not provision or ve
 
 ## Related documents
 
+- [SYSTEM_DESIGN_CASE_STUDY.md](SYSTEM_DESIGN_CASE_STUDY.md) - polished system-design handout for interviewer presentation
 - [DESIGN.md](DESIGN.md) — proposed architecture, enforcement, lifecycle, trade-offs and exceptions
 - [STAGING.md](STAGING.md) — staging lifecycle guidance
 - [INTEGRATION.md](INTEGRATION.md) — integration and current boundaries
